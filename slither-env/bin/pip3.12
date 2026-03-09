@@ -1,0 +1,10 @@
+#!/bin/sh
+'''exec' "/home/reynald/Documents/programation/Blockchain/Security reseacher/Puppy_raffle Audit /4-puppy-raffle-audit/slither-env/bin/python3" "$0" "$@"
+' '''
+# -*- coding: utf-8 -*-
+import re
+import sys
+from pip._internal.cli.main import main
+if __name__ == '__main__':
+    sys.argv[0] = re.sub(r'(-script\.pyw|\.exe)?$', '', sys.argv[0])
+    sys.exit(main())

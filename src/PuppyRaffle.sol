@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.7.6;
+// @audit - Info we are using a floating pragma
+// Report written floating pragma written
+// It is better to use one version of solidity
+// @audit Why are you using the 0.7 version of solidity ?
+// Report written using 0.7 version of solidity
 
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
@@ -21,6 +26,9 @@ contract PuppyRaffle is ERC721, Ownable {
     uint256 public immutable entranceFee;
 
     address[] public players;
+
+    //@audit This should be immutable or constant
+    // Report written immutable or constant variables
     uint256 public raffleDuration;
     uint256 public raffleStartTime;
     address public previousWinner;
@@ -35,17 +43,26 @@ contract PuppyRaffle is ERC721, Ownable {
     mapping(uint256 => string) public rarityToName;
 
     // Stats for the common puppy (pug)
-    string private commonImageUri = "ipfs://QmSsYRx3LpDAb1GZQm7zZ1AuHZjfbPkD6J7s9r41xu1mf8";
+    // @audit gas should be constant
+    // Report written immutable or constant variables
+    string private commonImageUri =
+        "ipfs://QmSsYRx3LpDAb1GZQm7zZ1AuHZjfbPkD6J7s9r41xu1mf8";
     uint256 public constant COMMON_RARITY = 70;
     string private constant COMMON = "common";
 
     // Stats for the rare puppy (st. bernard)
-    string private rareImageUri = "ipfs://QmUPjADFGEKmfohdTaNcWhp7VGk26h5jXDA7v3VtTnTLcW";
+    // @audit gas should be constant
+    // Report written immutable or constant variables
+    string private rareImageUri =
+        "ipfs://QmUPjADFGEKmfohdTaNcWhp7VGk26h5jXDA7v3VtTnTLcW";
     uint256 public constant RARE_RARITY = 25;
     string private constant RARE = "rare";
 
     // Stats for the legendary puppy (shiba inu)
-    string private legendaryImageUri = "ipfs://QmYx6GsYAKnNzZ9A6NvEKV9nf1VaDzJrqDR23Y8YSkebLU";
+    // @audit gas should be constant
+    // Report written immutable or constant variables
+    string private legendaryImageUri =
+        "ipfs://QmYx6GsYAKnNzZ9A6NvEKV9nf1VaDzJrqDR23Y8YSkebLU";
     uint256 public constant LEGENDARY_RARITY = 5;
     string private constant LEGENDARY = "legendary";
 
@@ -54,10 +71,17 @@ contract PuppyRaffle is ERC721, Ownable {
     event RaffleRefunded(address player);
     event FeeAddressChanged(address newFeeAddress);
 
+    // @audit - Info These should be immutable variables
     /// @param _entranceFee the cost in wei to enter the raffle
     /// @param _feeAddress the address to send the fees to
     /// @param _raffleDuration the duration in seconds of the raffle
-    constructor(uint256 _entranceFee, address _feeAddress, uint256 _raffleDuration) ERC721("Puppy Raffle", "PR") {
+    constructor(
+        uint256 _entranceFee,
+        // @audit - Info check for zero address
+        // input validation
+        address _feeAddress,
+        uint256 _raffleDuration
+    ) ERC721("Puppy Raffle", "PR") {
         entranceFee = _entranceFee;
         feeAddress = _feeAddress;
         raffleDuration = _raffleDuration;
@@ -77,17 +101,30 @@ contract PuppyRaffle is ERC721, Ownable {
     /// @notice duplicate entrants are not allowed
     /// @param newPlayers the list of players to enter the raffle
     function enterRaffle(address[] memory newPlayers) public payable {
-        require(msg.value == entranceFee * newPlayers.length, "PuppyRaffle: Must send enough to enter raffle");
+        require(
+            msg.value == entranceFee * newPlayers.length,
+            "PuppyRaffle: Must send enough to enter raffle"
+        );
         for (uint256 i = 0; i < newPlayers.length; i++) {
+            // q what resets the players array ?
             players.push(newPlayers[i]);
         }
 
         // Check for duplicates
+        //@audit DoS cause by the unbounded loops below if players array is too large
+        // @audit - gas uint256 playerLength = players.length;
+        // Report written gas read players.length from storage
         for (uint256 i = 0; i < players.length - 1; i++) {
             for (uint256 j = i + 1; j < players.length; j++) {
-                require(players[i] != players[j], "PuppyRaffle: Duplicate player");
+                require(
+                    players[i] != players[j],
+                    "PuppyRaffle: Duplicate player"
+                );
             }
         }
+
+        // q if it is a empty array, we still emit an event ?
+        // @followup/audit if it is an empty array, we still emit an event ?
         emit RaffleEnter(newPlayers);
     }
 
@@ -95,24 +132,41 @@ contract PuppyRaffle is ERC721, Ownable {
     /// @dev This function will allow there to be blank spots in the array
     function refund(uint256 playerIndex) public {
         address playerAddress = players[playerIndex];
-        require(playerAddress == msg.sender, "PuppyRaffle: Only the player can refund");
-        require(playerAddress != address(0), "PuppyRaffle: Player already refunded, or is not active");
+        require(
+            playerAddress == msg.sender,
+            "PuppyRaffle: Only the player can refund"
+        );
+        require(
+            playerAddress != address(0),
+            "PuppyRaffle: Player already refunded, or is not active"
+        );
 
+        // @audit Potential reentrancy issue here, consider using a reentrancy guard
+        // Report written reentrancy issue
         payable(msg.sender).sendValue(entranceFee);
 
         players[playerIndex] = address(0);
+        // @audit - low
+        // an event can be manipulated
+        // an event is missing here
+        // An event is wrong
         emit RaffleRefunded(playerAddress);
     }
 
     /// @notice a way to get the index in the array
     /// @param player the address of a player in the raffle
     /// @return the index of the player in the array, if they are not active, it returns 0
-    function getActivePlayerIndex(address player) external view returns (uint256) {
+    function getActivePlayerIndex(
+        address player
+    ) external view returns (uint256) {
         for (uint256 i = 0; i < players.length; i++) {
             if (players[i] == player) {
                 return i;
             }
         }
+        // q what if player is at index 0 ?
+        // @audit if the player is at index 0 it will return 0 and the player might think there are not active !
+        // Report written getActivePlayerIndex can return 0 for active player at index 0
         return 0;
     }
 
@@ -123,20 +177,53 @@ contract PuppyRaffle is ERC721, Ownable {
     /// @dev we reset the active players array after the winner is selected
     /// @dev we send 80% of the funds to the winner, the other 20% goes to the feeAddress
     function selectWinner() external {
-        require(block.timestamp >= raffleStartTime + raffleDuration, "PuppyRaffle: Raffle not over");
+        // q Does this follow CEI ?  -> No
+        // @audit - Info  Recommend to follow CEI
+        // q are the duration & start time being set correct ?
+        // Report written the selectWinner function does not follow CEI
+        require(
+            block.timestamp >= raffleStartTime + raffleDuration,
+            "PuppyRaffle: Raffle not over"
+        );
+
+        ///@audit Weakness of randomness, consider using a more secure RNG method
+        ///fixes:  We can use Chainlink VRF to have a secure source of randomness
+        // Report written randomness issue
         require(players.length >= 4, "PuppyRaffle: Need at least 4 players");
-        uint256 winnerIndex =
-            uint256(keccak256(abi.encodePacked(msg.sender, block.timestamp, block.difficulty))) % players.length;
+        uint256 winnerIndex = uint256(
+            keccak256(
+                abi.encodePacked(msg.sender, block.timestamp, block.difficulty)
+            )
+        ) % players.length;
         address winner = players[winnerIndex];
+
+        // q Why not just do address(this).balance?
+        // @audit Yes why not ?
         uint256 totalAmountCollected = players.length * entranceFee;
+        // q is the 80% coorect ?
+        // yes it is correct
+        // q i bet there is an arithmetic issue here
+        //@audit - Info We should not use 80 and 20 it is not a good practice to use magic number.
+        // Report written magic number
         uint256 prizePool = (totalAmountCollected * 80) / 100;
         uint256 fee = (totalAmountCollected * 20) / 100;
+        // e this is the total fees the owner should be able to collect over time
+        // @audit overflow here
+        // @audit unsafe type casting of uint64 fee
+        // Report written overflow
         totalFees = totalFees + uint64(fee);
 
         uint256 tokenId = totalSupply();
 
+        // q if our transaction pick a winner and we don't like it .. revert ?
         // We use a different RNG calculate from the winnerIndex to determine rarity
-        uint256 rarity = uint256(keccak256(abi.encodePacked(msg.sender, block.difficulty))) % 100;
+        //@audit Randomness could be manipulated by miners
+        // @followup // gas ... war
+        // @audit People can revert the TX till they win
+        // Report written join to the report of randomness which came before
+        uint256 rarity = uint256(
+            keccak256(abi.encodePacked(msg.sender, block.difficulty))
+        ) % 100;
         if (rarity <= COMMON_RARITY) {
             tokenIdToRarity[tokenId] = COMMON_RARITY;
         } else if (rarity <= COMMON_RARITY + RARE_RARITY) {
@@ -145,20 +232,36 @@ contract PuppyRaffle is ERC721, Ownable {
             tokenIdToRarity[tokenId] = LEGENDARY_RARITY;
         }
 
-        delete players;
-        raffleStartTime = block.timestamp;
-        previousWinner = winner;
-        (bool success,) = winner.call{value: prizePool}("");
+        delete players; //e reset players array
+        raffleStartTime = block.timestamp; //e reset raffle start time
+        previousWinner = winner; // e vanity, doesn't matter much
+
+        // q can we reenter somewhere here ?
+        // No we can not but we should follow the CEI
+        // @audit the winner would not get the money if thier fallback function fails
+        // @audit there is a reentrancy issue here, consider using a reentrancy guard but it seems like the reentrancy attack is not possible because of the  'require raffle is not over' at the start of the function
+        // No need to report that because the reentrancy is not possible due to the require which came before
+        // Report written for the fallback function fails
+        (bool success, ) = winner.call{value: prizePool}("");
         require(success, "PuppyRaffle: Failed to send prize pool to winner");
         _safeMint(winner, tokenId);
     }
 
     /// @notice this function will withdraw the fees to the feeAddress
     function withdrawFees() external {
-        require(address(this).balance == uint256(totalFees), "PuppyRaffle: There are currently players active!");
+        // q ok so if the protocol has players someone can't withdraw fees
+        // yes it can be be difficult withdraw fees if thier players (MEV attack )
+        // @audit Is it difficult to withdraw fees ?
+        // @audit mishandling ETH !!!
+        require(
+            address(this).balance == uint256(totalFees),
+            "PuppyRaffle: There are currently players active!"
+        );
         uint256 feesToWithdraw = totalFees;
         totalFees = 0;
-        (bool success,) = feeAddress.call{value: feesToWithdraw}("");
+
+        // slither-disable-next-line arbitrary-send-eth
+        (bool success, ) = feeAddress.call{value: feesToWithdraw}("");
         require(success, "PuppyRaffle: Failed to withdraw fees");
     }
 
@@ -166,10 +269,15 @@ contract PuppyRaffle is ERC721, Ownable {
     /// @param newFeeAddress the new address to send fees to
     function changeFeeAddress(address newFeeAddress) external onlyOwner {
         feeAddress = newFeeAddress;
+        // @audit are we missing events here ?
         emit FeeAddressChanged(newFeeAddress);
     }
 
     /// @notice this function will return true if the msg.sender is an active player
+    // @audit this is not used anywhere ?
+    // IMPACT: NONE
+    // LIKELIHOOD: NONE
+    // ... BUT it is a waste of gas
     function _isActivePlayer() internal view returns (bool) {
         for (uint256 i = 0; i < players.length; i++) {
             if (players[i] == msg.sender) {
@@ -186,31 +294,37 @@ contract PuppyRaffle is ERC721, Ownable {
 
     /// @notice this function will return the URI for the token
     /// @param tokenId the Id of the NFT
-    function tokenURI(uint256 tokenId) public view virtual override returns (string memory) {
-        require(_exists(tokenId), "PuppyRaffle: URI query for nonexistent token");
+    function tokenURI(
+        uint256 tokenId
+    ) public view virtual override returns (string memory) {
+        require(
+            _exists(tokenId),
+            "PuppyRaffle: URI query for nonexistent token"
+        );
 
         uint256 rarity = tokenIdToRarity[tokenId];
         string memory imageURI = rarityToUri[rarity];
         string memory rareName = rarityToName[rarity];
 
-        return string(
-            abi.encodePacked(
-                _baseURI(),
-                Base64.encode(
-                    bytes(
-                        abi.encodePacked(
-                            '{"name":"',
-                            name(),
-                            '", "description":"An adorable puppy!", ',
-                            '"attributes": [{"trait_type": "rarity", "value": ',
-                            rareName,
-                            '}], "image":"',
-                            imageURI,
-                            '"}'
+        return
+            string(
+                abi.encodePacked(
+                    _baseURI(),
+                    Base64.encode(
+                        bytes(
+                            abi.encodePacked(
+                                '{"name":"',
+                                name(),
+                                '", "description":"An adorable puppy!", ',
+                                '"attributes": [{"trait_type": "rarity", "value": ',
+                                rareName,
+                                '}], "image":"',
+                                imageURI,
+                                '"}'
+                            )
                         )
                     )
                 )
-            )
-        );
+            );
     }
 }
